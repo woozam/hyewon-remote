@@ -1,0 +1,9 @@
+obj/
+dist/*
+!dist/Chrome/
+!dist/host.json
+Glide-UDP.zip
+*.p12
+*.jks
+*.keystore
+*.dpapi

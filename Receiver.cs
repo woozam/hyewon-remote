@@ -43,7 +43,13 @@ partial class Receiver : Form {
  }
  long session,client,seq;
  int[] previous=new int[6];
+ readonly MotionQueue motion=new MotionQueue();
+ readonly Stopwatch movementClock=Stopwatch.StartNew();
+ readonly Action<int,int> move;
+ [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint period);
+ [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint period);
  void Reset(){
+  motion.Clear();
   Buttons(0);session=BitConverter.ToInt64(RandomBytes(8),0)|1;
   keyId=keyResult=0;request=null;client=seq=0;Array.Clear(previous,0,6);
  }
@@ -61,6 +67,7 @@ partial class Receiver : Form {
   if(c==0||n<=0||(client!=0&&client!=c))return false;
   if(s==0){Array.Copy(BitConverter.GetBytes(session),0,b,8,8);b[47]=1;Sign(b);return true;}
   if(s!=session||n<=seq||(!typing&&b[47]!=0))return false;
+  bool gap=n-seq>1;
   client=c;seq=n;
   // Upper six bits of the button byte count shakes, including in key frames.
   bool center=(b[44]&252)!=(previous[5]&252);
@@ -68,9 +75,17 @@ partial class Receiver : Form {
   for(int i=0;i<6;i++){int v=BitConverter.ToInt32(b,24+i*4);d[i]=unchecked(v-previous[i]);previous[i]=v;}
   int buttons=previous[5]&3;
 
+  bool timed=(b[45]&252)==128;
+  int level=timed?b[45]&3:0;
+  bool direct=level==0||typing||buttons!=held||d[2]!=0||d[3]!=0||d[4]!=0;
+  if(center)motion.Clear();
+  else if(direct)motion.Flush(move);
   Buttons(held|buttons);
   if(center && (held|buttons)==0)Emit(0x8001,32768,32768); // absolute move on primary display
-  else if(Math.Abs((long)d[0])<4096&&Math.Abs((long)d[1])<4096&&(d[0]!=0||d[1]!=0))Emit(1,d[0],d[1]);
+  else if(Math.Abs((long)d[0])<4096&&Math.Abs((long)d[1])<4096&&(d[0]!=0||d[1]!=0)){
+   if(direct)move(d[0],d[1]);
+   else motion.Move(movementClock.ElapsedMilliseconds,b[46],level,gap,d[0],d[1],move);
+  }
   if(d[2]!=0&&Math.Abs((long)d[2])<20)Emit(2048,0,0,d[2]*120);
   Buttons(buttons);
   for(int i=0;i<2;i++)if((held&(1<<i))==0)
@@ -96,6 +111,7 @@ partial class Receiver : Form {
  Thread worker;
  PairWindow pairing;
  void Run(){
+  bool precise=false;long releaseTimer=0;
   var clock=Stopwatch.StartNew();long last=0,probe=-1000,standby=-1;
   Reset();
   try{
@@ -117,7 +133,13 @@ partial class Receiver : Form {
      }
 #endif
     }
-    if(!socket.Client.Poll(50000,SelectMode.SelectRead))continue;
+    long now=movementClock.ElapsedMilliseconds;
+    motion.Drain(now,move);
+    if(motion.Pending){
+     if(!precise)precise=timeBeginPeriod(1)==0;
+     releaseTimer=now+250;
+    }else if(precise&&now>=releaseTimer){timeEndPeriod(1);precise=false;}
+    if(!socket.Client.Poll(motion.WaitMicros(now),SelectMode.SelectRead))continue;
     IPEndPoint peer=null;
     try{
      byte[] b=socket.Receive(ref peer);
@@ -150,7 +172,7 @@ partial class Receiver : Form {
      socket.Send(b,64,peer);
     }catch(SocketException){}
    }
-  }finally{Buttons(0);}
+  }finally{if(precise)timeEndPeriod(1);Buttons(0);}
  }
  Label Line(string s,int y,int size,Color col){
   var l=new Label{Text=s,Left=24,Top=y,Width=460,Height=44,Font=new Font("Malgun Gothic",size,FontStyle.Bold),ForeColor=col};
@@ -163,6 +185,7 @@ partial class Receiver : Form {
   return @"Local\HyewonRemote-"+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value+"-"+name;
  }
  Receiver(bool test,string addr=null,bool startup=false){
+  move=(x,y)=>Emit(1,x,y);
   dry=test;var key=test?new byte[16]:Key();mac=new HMACSHA256(key);cipherKey=Derive(key);
   if(test)return;
 #if DISTRIBUTION

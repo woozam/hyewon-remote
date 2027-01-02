@@ -51,7 +51,7 @@ final class AirFilter {
  static float horizontal(float gy,float gz,float upY,float upZ){
   float yaw=gy*upY+gz*upZ;
   float roll=gz*upY-gy*upZ;
-  return yaw+.65f*roll;
+  return yaw+.52f*roll;
  }
  int level=2;
  final ClickGuard click=new ClickGuard();

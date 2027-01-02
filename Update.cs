@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 using System.Windows.Forms;
 using System.Threading;
 
-[assembly:System.Reflection.AssemblyVersion("2.12.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.13.0.0")]
 partial class Receiver {
  const string Releases="https://github.com/woozam/hyewon-remote/releases/";
  static string CheckRelease(string line, out Version version){

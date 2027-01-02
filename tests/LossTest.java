@@ -13,6 +13,14 @@ public class LossTest {
   check(t.age(2,2,700)>=LinkTiming.CUTOFF);
   check(t.age(258,2,20)>=LinkTiming.CUTOFF);
   check(t.interval(false,0,150,true)==4);
+  t.adaptive=true;
+  for(int j=0;j<20;j++)t.sample(1,j%2==0?3:30);
+  check(t.interval(false,0,10,true)==6);
+  t.adaptive=false;
+  check(t.interval(false,0,10,true)==4);
+  t.adaptive=true;
+  for(int j=0;j<120;j++)t.sample(1,4);
+  check(t.interval(false,0,10,true)==4);
   for(int gap=0;gap<=600;gap++){
    t=new LinkTiming();
    int sent=0,received=0,clicks=0;

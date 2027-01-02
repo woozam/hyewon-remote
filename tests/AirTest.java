@@ -47,8 +47,8 @@ class AirTest {
   for(double pitch:new double[]{0,Math.PI/4,Math.PI/2}){
    float y=(float)Math.sin(pitch),z=(float)Math.cos(pitch);
    if(Math.abs(AirFilter.horizontal(y,z,y,z)-1)>.001)throw new AssertionError("yaw");
-   if(Math.abs(AirFilter.horizontal(z,-y,y,z)+.65)>.001)throw new AssertionError("right tilt");
-   if(Math.abs(AirFilter.horizontal(-z,y,y,z)-.65)>.001)throw new AssertionError("left tilt");
+   if(Math.abs(AirFilter.horizontal(z,-y,y,z)+.52)>.001)throw new AssertionError("right tilt");
+   if(Math.abs(AirFilter.horizontal(-z,y,y,z)-.52)>.001)throw new AssertionError("left tilt");
   }
   Shake s=new Shake();
   long t=1_000_000_000L;

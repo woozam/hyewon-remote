@@ -64,6 +64,7 @@ public class Pad extends Activity implements SensorEventListener {
  }
  public void onCreate(Bundle b){
   super.onCreate(b);prefs=getSharedPreferences("glide",0);
+  smoothing=prefs.getInt("smoothing",2);
   sensors=(SensorManager)getSystemService(SENSOR_SERVICE);gravity=sensors.getDefaultSensor(Sensor.TYPE_GRAVITY);gyro=sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
   root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(bg);
   if(Build.VERSION.SDK_INT>=30)getWindow().setDecorFitsSystemWindows(false);
@@ -72,7 +73,7 @@ public class Pad extends Activity implements SensorEventListener {
   screens.setOnApplyWindowInsetsListener((v,i)->{
    int m=dp(7);
    if(Build.VERSION.SDK_INT>=30){
-    Insets a=i.getInsets(WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+    Insets a=i.getInsets(WindowInsets.Type.displayCutout()|WindowInsets.Type.ime()|(editing?WindowInsets.Type.systemBars():0));
     v.setPadding(m+a.left,dp(3)+a.top,m+a.right,dp(4)+a.bottom);
 
    }else v.setPadding(m+i.getSystemWindowInsetLeft(),m+i.getSystemWindowInsetTop(),m+i.getSystemWindowInsetRight(),m+i.getSystemWindowInsetBottom());
@@ -663,10 +664,16 @@ public class Pad extends Activity implements SensorEventListener {
   if(Build.VERSION.SDK_INT>=30){
    WindowInsetsController c=getWindow().getInsetsController();
    if(c!=null){
-    c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-    c.hide(WindowInsets.Type.systemBars());
+    if(editing){
+     c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_SWIPE);
+     c.show(WindowInsets.Type.systemBars());
+    }else{
+     c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+     c.hide(WindowInsets.Type.systemBars());
+    }
    }
-  }else getWindow().getDecorView().setSystemUiVisibility(5894);
+  }else getWindow().getDecorView().setSystemUiVisibility(editing?0:5894);
+  screens.requestApplyInsets();
  }
  @Override public void onWindowFocusChanged(boolean focused){
   super.onWindowFocusChanged(focused);
@@ -722,17 +729,20 @@ public class Pad extends Activity implements SensorEventListener {
   }
  }
  final AirFilter filter=new AirFilter();
- void stabilization(LinearLayout form){
-  settingText(form,"에어 마우스 손떨림 보정",15,white,4);
+ volatile int smoothing;
+ void stabilization(LinearLayout form,boolean network){
+  settingText(form,network?"무선 끊김 보정":"에어 마우스 손떨림 보정",15,white,4);
+  int selected=network?smoothing:filter.level;
   LinearLayout row=new LinearLayout(this);row.setBaselineAligned(false);form.addView(row,-1,dp(50));
   String[] titles={"끔","약","중","강"};
   for(int i=0;i<4;i++){
    final int level=i;
    TextView option=label(row,titles[i],14,42,1);pressFeedback(option);
-   shape(option,i==filter.level?mint:panel,i==filter.level?bg:gray);
-   option.setSelected(i==filter.level);
+   shape(option,i==selected?mint:panel,i==selected?bg:gray);
+   option.setSelected(i==selected);
    option.setOnClickListener(v->{
-    filter.level=level;filter.reset();prefs.edit().putInt("steady",level).apply();
+    if(network){smoothing=level;prefs.edit().putInt("smoothing",level).apply();}
+    else{filter.level=level;filter.reset();prefs.edit().putInt("steady",level).apply();}
     for(int k=0;k<row.getChildCount();k++){
      TextView item=(TextView)row.getChildAt(k);
      item.setSelected(k==level);shape(item,k==level?mint:panel,k==level?bg:gray);
@@ -1031,7 +1041,7 @@ public class Pad extends Activity implements SensorEventListener {
   if(editing)return;
   String lastError=prefs.getString("lastDisconnect","");
   boolean saved=prefs.contains("key");
-  flushText();editing=true;resetControls();
+  flushText();editing=true;immersive();resetControls();
   LinearLayout page=settingsPage=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);
   page.setBackgroundColor(bg);page.setPadding(dp(7),0,dp(7),dp(9));
   page.setFocusableInTouchMode(true);
@@ -1089,7 +1099,9 @@ public class Pad extends Activity implements SensorEventListener {
   TextView save=label(actions,"연결",15,46,1);shape(save,mint,bg);pressFeedback(save);
   updateSettingsStatus();
   LinearLayout mouse=section(form,"마우스");
-  sensitivity(mouse,false);sensitivity(mouse,true);stabilization(mouse);
+  sensitivity(mouse,false);sensitivity(mouse,true);stabilization(mouse,false);
+  stabilization(mouse,true);
+  settingText(mouse,"무선 신호가 불안정할 때 커서 이동을 나눠 보냅니다. 약 4 ms · 중 8 ms · 강 16 ms. PC 수신기 2.13 이상이 필요합니다.",12,gray,2);
   LinearLayout info=section(form,"혜원리모컨  ·  "+(currentVersion==null?"앱 정보":currentVersion));
   LinearLayout links=new LinearLayout(this);info.addView(links,-1,dp(52));
   updateButton=label(links,"최신 APK 받기",13,44,1);refreshUpdate();
@@ -1317,10 +1329,15 @@ public class Pad extends Activity implements SensorEventListener {
        if(batch!=0&&now-firstSend>1500){dropKeys("PC 수신기를 1.2 이상으로 업데이트하세요");throw new java.io.IOException();}
        boolean typing=!done&&ready&&cmd==0&&queue.length()>0&&(batch==0||now>=retry);
        // Cap motion-only traffic. Clicks, scroll and key commands bypass the cap.
+       timing.adaptive=smoothing!=0;
        long interval=timing.interval(session==0,now-began,now-last,motion);
        if(done||typing||dirty||now-sent>=interval){
         out.clear();out.putLong(client).putLong(session).putLong(++seq);
         out.putInt((int)dx).putInt((int)dy).putInt(wheel).putInt(taps).putInt(rights).putInt(held | centers<<2 | (done?0:cmd<<8|id<<16));
+        // Reserved non-command range. Older receivers ignore commands above 12.
+        if(!typing&&cmd==0&&!done&&ready){
+         out.put(45,(byte)(0x80|smoothing));out.put(46,(byte)now);
+        }
         if(typing)keyFrame(out,aes,cipherKey,now);
         mac.update(out.array(),0,out.position());out.put(mac.doFinal(),0,16);out.flip();
         timing.sent(seq,now,dirty);ch.write(out);reported=held;sent=now;dirty=motion=false;
@@ -1343,10 +1360,11 @@ public class Pad extends Activity implements SensorEventListener {
          if(reverse&&!peer.equals(prefs.getString("lastPeer","")))
           prefs.edit().putString("lastPeer",peer).apply();
         }
-        synchronized(this){ready=true;if(cmd!=0&&(in.get(46)&255)==id&&(in.get(44)&252)>=8)result((in.get(44)&255)>>2);}
+        timing.sample(n-ack,age);
+        synchronized(this){ready=true;if(cmd!=0&&(in.get(45)&255)==cmd&&(in.get(46)&255)==id&&(in.get(44)&252)>=8)result((in.get(44)&255)>>2);}
         if(now-ui>=400||ui==0){
          recovering=false;
-         report("연결됨   ·   "+peer+"   /   왕복 약 "+age+" ms","연결됨",mint);
+         report("연결됨   ·   "+peer+"   /   왕복 약 "+age+" ms\n"+timing.summary(),"연결됨",mint);
          ui=now;
         }
        }else continue;

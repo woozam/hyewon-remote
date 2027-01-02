@@ -2,6 +2,24 @@
 using System.IO;
 using System.Runtime.InteropServices;
 partial class Receiver {
+ public static void VerifyMotion(){
+  var r=new Receiver(true);r.Reset();
+  byte[] b=new byte[64];b[0]=1;b[45]=130;
+  Array.Copy(BitConverter.GetBytes(r.session),0,b,8,8);
+  Action<byte,byte,byte,byte> frame=(seq,tick,x,buttons)=>{
+   b[16]=seq;b[24]=x;b[44]=buttons;b[46]=tick;b[47]=0;r.Sign(b);
+   if(!r.Accept(b)||r.request!=null)throw new Exception("timing metadata interpreted as command");
+  };
+  frame(1,10,5,0);
+  if(r.events!=1||r.motion.Pending)throw new Exception("initial motion");
+  frame(3,18,55,0);
+  if(!r.motion.Pending)throw new Exception("packet gap");
+  frame(4,19,55,1);
+  if(r.motion.Pending||r.held!=1)throw new Exception("click delayed");
+  frame(5,20,55,0);
+  if(r.held!=0)throw new Exception("release delayed");
+  Console.WriteLine("Motion metadata, gap recovery and immediate click OK");
+ }
  public static void VerifyTyping(){
   var r=new Receiver(true);r.Reset();r.session=3;
   foreach(int packed in new[]{0x5b,0x143,0x209,0x844,0x51b,0x2e,0x7b}){
@@ -43,6 +61,6 @@ partial class Receiver {
   Console.WriteLine("Java to C# encrypted key packets, Unicode, duplicate suppression, ABI OK");
  }
 }
-class Check {static void Main(){Receiver.VerifyTyping();}}
+class Check {static void Main(){Receiver.VerifyMotion();Receiver.VerifyTyping();}}
 
 

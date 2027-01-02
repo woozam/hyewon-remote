@@ -11,7 +11,8 @@ class CheckUpdate {
  var hash=verify.Invoke(null,values);
  Console.WriteLine("Verified "+values[1]);
  tp.GetMethod("VerifySetup",flags).Invoke(null,new object[]{"dist/public/HyewonSetup.exe",hash});
- try{verify.Invoke(null,new object[]{line.Replace("2.11.0","8.99.9"),null});return 1;}catch(TargetInvocationException e){if(!(e.InnerException is InvalidDataException))throw;}
+ if(values[1].ToString()!=assembly.GetName().Version.ToString(3))return 2;
+ try{verify.Invoke(null,new object[]{"8.99.9"+line.Substring(line.IndexOf('|')),null});return 1;}catch(TargetInvocationException e){if(!(e.InnerException is InvalidDataException))throw;}
  Console.WriteLine("Installer verified and modified version rejected");
  return 0;
  }

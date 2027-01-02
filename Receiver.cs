@@ -103,10 +103,19 @@ partial class Receiver : Form {
     if(client!=0&&clock.ElapsedMilliseconds-last>750){Reset();status="연결 대기 중";}
     if(standby>=0&&clock.ElapsedMilliseconds-standby>15000){standby=-1;if(client==0)status="연결 대기 중";}
     var dest=target;
+#if DISTRIBUTION
+    var direct=hotspotProbe;
+    if(dest==null)dest=direct;
+#endif
     if(dest!=null&&client==0&&clock.ElapsedMilliseconds-probe>=600){
      probe=clock.ElapsedMilliseconds;
      var hello=new byte[64];hello[47]=3;Array.Copy(BitConverter.GetBytes(session),0,hello,8,8);Sign(hello);
      try{socket.Send(hello,64,dest);}catch(SocketException){}
+#if DISTRIBUTION
+     if(direct!=null&&!direct.Equals(dest)){
+      try{socket.Send(hello,64,direct);}catch(SocketException){}
+     }
+#endif
     }
     if(!socket.Client.Poll(50000,SelectMode.SelectRead))continue;
     IPEndPoint peer=null;
@@ -161,6 +170,7 @@ partial class Receiver : Form {
 #endif
   pairing=new PairWindow(key);
   socket=new UdpClient(new IPEndPoint(IPAddress.Any,Port));
+  socket.EnableBroadcast=true;
   Text="혜원리모컨";Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);ClientSize=new Size(510,474);BackColor=Color.FromArgb(16,26,39);FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;
   var menu=new ContextMenuStrip();
   menu.Items.Add("혜원리모컨 열기",null,delegate{RestoreReceiver();});
@@ -209,7 +219,11 @@ partial class Receiver : Form {
   if(addr!=null){phone.Text=addr;IPAddress dest;if(IPAddress.TryParse(addr,out dest)&&dest.AddressFamily==AddressFamily.InterNetwork){target=new IPEndPoint(dest,41783);phone.Enabled=false;send.Text="요청 중지";}}
   var state=Line(status,313,12,mint);state.Height=30;
   var detail=Line("",344,10,Color.LightGray);detail.Height=28;
-  Line("창을 닫아도 연결됩니다. 트레이 메뉴에서 종료하세요.",418,10,Color.LightGray);
+#if DISTRIBUTION
+  ClientSize=new Size(510,532);
+  AddHotspot(list,mint);
+#endif
+  Line("창을 닫아도 연결됩니다. 트레이 메뉴에서 종료하세요.",ClientSize.Height-48,10,Color.LightGray);
   string saved=null;
   var restore=new EventWaitHandle(false,EventResetMode.AutoReset,InstanceEvent("Show"));
   var quit=new EventWaitHandle(false,EventResetMode.AutoReset,InstanceEvent("Exit"));

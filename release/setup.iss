@@ -1,7 +1,7 @@
-﻿[Setup]
+[Setup]
 AppId=woozam.HyewonRemote
 AppName=혜원리모컨
-AppVersion=2.11.0
+AppVersion=2.12.0
 AppPublisher=woozam
 AppPublisherURL=https://woozam.github.io/hyewon-remote/
 DefaultDirName={localappdata}\HyewonRemote
@@ -18,7 +18,7 @@ SolidCompression=yes
 CloseApplications=no
 RestartApplications=no
 DisableWelcomePage=no
-VersionInfoVersion=2.11.0.0
+VersionInfoVersion=2.12.0.0
 [Languages]
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 [Files]

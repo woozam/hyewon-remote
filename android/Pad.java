@@ -1014,6 +1014,19 @@ public class Pad extends Activity implements SensorEventListener {
   if(updateButton==null)return;
   updateButton.setText(latestVersion==null?"최신 APK 받기":latestVersion.equals(currentVersion)?"최신 버전 · APK 받기":latestVersion+" 업데이트");
  }
+ String wifiGateway(){
+  android.net.ConnectivityManager manager=getSystemService(android.net.ConnectivityManager.class);
+  for(android.net.Network network:manager.getAllNetworks()){
+   android.net.NetworkCapabilities caps=manager.getNetworkCapabilities(network);
+   if(caps==null||!caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)||caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN))continue;
+   android.net.LinkProperties props=manager.getLinkProperties(network);
+   if(props!=null)for(android.net.RouteInfo route:props.getRoutes()){
+    InetAddress gateway=route.getGateway();
+    if(route.isDefaultRoute()&&gateway instanceof Inet4Address&&gateway.isSiteLocalAddress())return gateway.getHostAddress();
+   }
+  }
+  return null;
+ }
  void setup(){
   if(editing)return;
   String lastError=prefs.getString("lastDisconnect","");
@@ -1041,6 +1054,18 @@ public class Pad extends Activity implements SensorEventListener {
   ip.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789."));
   ip.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
   ip.setText(prefs.getString("ip",""));
+  LinearLayout direct=new LinearLayout(this);direct.setBaselineAligned(false);pc.addView(direct,-1,dp(50));
+  TextView networks=label(direct,"Wi-Fi 설정",14,42,1);
+  TextView gateway=label(direct,"핫스팟 주소 사용",14,42,1);
+  for(TextView t:new TextView[]{networks,gateway}){shape(t,panel,mint);pressFeedback(t);}
+  networks.setOnClickListener(v->startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)));
+  gateway.setOnClickListener(v->{
+   if(pairingJob!=null)return;
+   String address=wifiGateway();
+   if(address==null){notice("PC 핫스팟에 먼저 연결하세요");return;}
+   ip.setText(address);ip.setError(null);
+  });
+  settingText(pc,"PC 핫스팟에 연결한 뒤 주소를 불러오세요. Wi-Fi 자동 재연결을 켜 두면 다음에도 사용할 수 있어요.",12,gray,3);
   TextView title=settingText(pc,saved?"연결 코드  ·  저장됨":"연결 코드",15,white,12);
   EditText key=field(pc,"연결 코드",saved?"••••":"0000");
   key.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);

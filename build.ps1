@@ -7,10 +7,10 @@ function Invoke-Checked($program) {
  & $program @args
  if($LASTEXITCODE){throw "$program failed"}
 }
-New-Item -ItemType Directory -Force obj/classes2112,dist | Out-Null
-Invoke-Checked C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe /nologo /target:winexe /define:DISTRIBUTION /win32icon:release\remote.ico "/resource:release\update.pub,update.pub" /optimize+ /r:System.Security.dll "/out:$ReceiverPath" Receiver.cs PairWindow.cs Remote.cs Keyboard.cs Update.cs
-Invoke-Checked "$jdk/javac.exe" -encoding UTF-8 --release 8 -classpath $jar -d obj/classes2112 android/LinkTiming.java android/Pad.java android/Standby.java android/PairClient.java android/Hangul.java android/AirFilter.java
-Invoke-Checked "$jdk/jar.exe" cf obj/app.jar -C obj/classes2112 .
+New-Item -ItemType Directory -Force obj/classes2120,dist | Out-Null
+Invoke-Checked C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe /nologo /target:winexe /define:DISTRIBUTION /win32icon:release\remote.ico "/resource:release\update.pub,update.pub" /optimize+ /r:System.Security.dll /r:System.Runtime.dll "/r:$env:WINDIR\System32\WinMetadata\Windows.Networking.winmd" "/r:$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd" "/out:$ReceiverPath" Receiver.cs PairWindow.cs Remote.cs Keyboard.cs Update.cs Hotspot.cs
+Invoke-Checked "$jdk/javac.exe" -encoding UTF-8 --release 8 -classpath $jar -d obj/classes2120 android/LinkTiming.java android/Pad.java android/Standby.java android/PairClient.java android/Hangul.java android/AirFilter.java
+Invoke-Checked "$jdk/jar.exe" cf obj/app.jar -C obj/classes2120 .
 Invoke-Checked "$jdk/java.exe" -cp "$bt/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $jar --output obj obj/app.jar
 Invoke-Checked "$bt/aapt.exe" package -f -M android/AndroidManifest.xml -S android/res -I $jar -F obj/base.apk
 Push-Location obj
